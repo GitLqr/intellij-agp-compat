@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugins>
+  <plugin id="com.github.gitlqr.agpcompat"
+          url="https://github.com/GitLqr/intellij-agp-compat/releases/download/v1.0.0/intellij-agp-compat-1.0.0.zip"
+          version="1.0.0">
+    <idea-version since-build="232"/>
+    <name>AGP Compat</name>
+    <description><![CDATA[
+      Fixes legacy Android Gradle Plugin (AGP 3.x) compatibility issues in newer Android Studio / IntelliJ IDEA versions, including missing AAR classes.jar and embedded libs/*.jar after Gradle Sync.
+    ]]></description>
+  </plugin>
+</plugins>

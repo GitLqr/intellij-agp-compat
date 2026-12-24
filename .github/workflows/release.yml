@@ -1,0 +1,100 @@
+name: Release Plugin
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract Version
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          SINCE_BUILD=$(grep '^pluginSinceBuild=' gradle.properties | cut -d'=' -f2)
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "since_build=${SINCE_BUILD}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Plugin Distribution
+        run: ./gradlew buildPlugin -PpluginVersion="${{ steps.meta.outputs.version }}"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: build/distributions/intellij-agp-compat-${{ steps.meta.outputs.version }}.zip
+
+      - name: Update updatePlugins.xml on main
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SINCE_BUILD: ${{ steps.meta.outputs.since_build }}
+          REPO: ${{ github.repository }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+
+          python3 -c '
+          import os, re, xml.etree.ElementTree as ET
+          tag = os.environ["TAG"]
+          version = os.environ["VERSION"]
+          since_build = os.environ["SINCE_BUILD"]
+          repo = os.environ["REPO"]
+          zip_url = f"https://github.com/{repo}/releases/download/{tag}/intellij-agp-compat-{version}.zip"
+          with open("updatePlugins.xml", "r", encoding="utf-8") as f:
+              content = f.read()
+
+          def update_plugin_tag(match):
+              block = match.group(0)
+              block, n1 = re.subn(r"\burl=\"[^\"]+\"", f"url=\"{zip_url}\"", block, count=1)
+              block, n2 = re.subn(r"\bversion=\"[^\"]+\"", f"version=\"{version}\"", block, count=1)
+              assert n1 == 1 and n2 == 1, f"Unexpected <plugin> attributes: {n1},{n2}"
+              return block
+
+          content, np = re.subn(r"<plugin\b[^>]*>", update_plugin_tag, content, count=1)
+          content, ns = re.subn(r"(<idea-version\b[^>]*\bsince-build=\")[^\"]+(\")", rf"\g<1>{since_build}\g<2>", content, count=1)
+          assert np == 1 and ns == 1, f"Unexpected updatePlugins.xml tags: {np},{ns}"
+
+          root = ET.fromstring(content)
+          plugin_el = root.find("plugin")
+          idea_el = plugin_el.find("idea-version") if plugin_el is not None else None
+          assert content.startswith("<?xml version=\"1.0\""), "XML declaration corrupted"
+          assert plugin_el is not None and plugin_el.attrib.get("version") == version
+          assert plugin_el.attrib.get("url") == zip_url
+          assert idea_el is not None and idea_el.attrib.get("since-build") == since_build
+
+          with open("updatePlugins.xml", "w", encoding="utf-8") as f:
+              f.write(content)
+          '
+
+          if ! git diff --quiet updatePlugins.xml; then
+            git add updatePlugins.xml
+            git commit -m "chore: update updatePlugins.xml for ${TAG}"
+            git push origin main
+          fi

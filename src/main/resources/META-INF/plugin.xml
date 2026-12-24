@@ -1,0 +1,36 @@
+<idea-plugin>
+    <id>com.github.gitlqr.agpcompat</id>
+    <name>AGP Compat</name>
+    <vendor url="https://github.com/GitLqr/intellij-agp-compat">GitLqr</vendor>
+
+    <description><![CDATA[
+    Fixes legacy Android Gradle Plugin (AGP 3.x) compatibility issues in newer Android Studio / IntelliJ IDEA versions.<br/>
+    <br/>
+    <b>What it fixes:</b>
+    <ul>
+      <li>Automatically attaches missing <code>jars/classes.jar</code> and embedded <code>libs/*.jar</code> from Gradle's <code>transforms-1</code> / <code>transforms-2</code> cache to AAR libraries after Gradle Sync, without copying files or modifying project build scripts.</li>
+      <li>Preserves original library <code>SOURCES</code> and <code>JAVADOC</code> attachments.</li>
+    </ul>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <postStartupActivity implementation="com.github.gitlqr.agpcompat.AgpCompatStartupActivity"/>
+        <notificationGroup id="AGP Compat" displayType="BALLOON"/>
+    </extensions>
+
+    <projectListeners>
+        <listener class="com.github.gitlqr.agpcompat.AgpCompatExternalSystemListener"
+                  topic="com.intellij.openapi.externalSystem.service.project.manage.ProjectDataImportListener"/>
+    </projectListeners>
+
+    <actions>
+        <action id="com.github.gitlqr.agpcompat.FixLegacyAarClassesAction"
+                class="com.github.gitlqr.agpcompat.FixLegacyAarClassesAction"
+                text="Fix Legacy AAR Classes"
+                description="Attach missing classes.jar from Gradle transforms cache for legacy AGP AAR libraries">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>
